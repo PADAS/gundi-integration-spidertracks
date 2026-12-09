@@ -247,6 +247,59 @@ class TestFetchPositions:
             with pytest.raises(httpx.HTTPStatusError):
                 await client.fetch_positions(start_time)
 
+    @staticmethod
+    def _client_returning(client, status_code, text):
+        mock_async_client = AsyncMock()
+        mock_async_client.post.return_value = httpx.Response(
+            status_code=status_code,
+            text=text,
+            request=httpx.Request("POST", client.base_url),
+        )
+        mock_async_client.__aenter__ = AsyncMock(return_value=mock_async_client)
+        mock_async_client.__aexit__ = AsyncMock(return_value=None)
+        return mock_async_client
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status_code", [400, 401, 403, 404])
+    async def test_permanent_client_errors_are_not_retried(self, client, start_time, status_code):
+        with patch("app.services.client.httpx.AsyncClient") as mock_client_cls:
+            mock_async_client = self._client_returning(client, status_code, "denied")
+            mock_client_cls.return_value = mock_async_client
+
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.fetch_positions(start_time)
+
+        assert mock_async_client.post.call_count == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status_code", [408, 429, 503])
+    async def test_transient_errors_are_retried(self, client, start_time, status_code):
+        with patch("app.services.client.httpx.AsyncClient") as mock_client_cls, \
+                patch("asyncio.sleep", new=AsyncMock()):
+            mock_async_client = self._client_returning(client, status_code, "busy")
+            mock_client_cls.return_value = mock_async_client
+
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.fetch_positions(start_time)
+
+        assert mock_async_client.post.call_count == 3
+
+    @pytest.mark.asyncio
+    async def test_error_response_body_is_logged_without_the_password(self, client, start_time, caplog):
+        with patch("app.services.client.httpx.AsyncClient") as mock_client_cls:
+            mock_client_cls.return_value = self._client_returning(
+                client, 403, "<p>Message</p> Feed access denied"
+            )
+
+            with caplog.at_level("WARNING", logger="app.services.client"):
+                with pytest.raises(httpx.HTTPStatusError):
+                    await client.fetch_positions(start_time)
+
+        assert "HTTP 403" in caplog.text
+        assert "Feed access denied" in caplog.text
+        assert "testuser" in caplog.text
+        assert "testpass" not in caplog.text
+
 
 class TestXmlRequestConstruction:
 

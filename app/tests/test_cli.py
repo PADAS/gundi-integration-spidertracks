@@ -143,6 +143,19 @@ def test_positions_auth_failure_exits_1():
     assert "Authentication failed" in result.output
 
 
+def test_positions_access_denied_is_not_reported_as_bad_credentials():
+    request = httpx.Request("POST", DEFAULT_ENDPOINT_FOR_TEST)
+    response = httpx.Response(status_code=403, text="Feed access denied", request=request)
+    error = httpx.HTTPStatusError("403", request=request, response=response)
+    runner = CliRunner()
+    with _patch_fetch(side_effect=error):
+        result = runner.invoke(cli, ["positions"], env=CREDS_ENV)
+    assert result.exit_code == 1
+    assert "Access denied (HTTP 403)" in result.output
+    assert "Feed access denied" in result.output
+    assert "Authentication failed" not in result.output
+
+
 def test_positions_prompts_for_password_when_missing():
     runner = CliRunner()
     with _patch_fetch(return_value=EMPTY_XML):

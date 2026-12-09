@@ -31,6 +31,19 @@ AFF_REQUEST_TEMPLATE = '''<?xml version="1.0" encoding="utf-8"?>
 </msgRequest>
 </data>'''
 
+# 4xx responses that a retry can fix. Any other 4xx (401 bad credentials, 403
+# feed access denied, 400 bad request) fails the same way every time.
+RETRYABLE_CLIENT_STATUSES = {408, 429}
+RESPONSE_BODY_LOG_LIMIT = 1000
+
+
+def _is_permanent_failure(exc: Exception) -> bool:
+    if not isinstance(exc, httpx.HTTPStatusError):
+        return False
+    status = exc.response.status_code
+    return 400 <= status < 500 and status not in RETRYABLE_CLIENT_STATUSES
+
+
 class SpidertracksClient:
 
     def __init__(self, base_url: str, username: str, password: str):
@@ -48,6 +61,7 @@ class SpidertracksClient:
         (httpx.HTTPStatusError, httpx.ReadTimeout, httpx.ConnectTimeout),
         max_tries=3,
         max_time=30,
+        giveup=_is_permanent_failure,
     )
     async def _fetch_raw_with_backoff(self, start_time: datetime) -> str:
         return await self._fetch_raw_once(start_time)
@@ -70,6 +84,13 @@ class SpidertracksClient:
                 auth=auth,
                 params=query_params,
             )
+            if response.is_error:
+                logger.warning(
+                    "Spidertracks responded HTTP %s for user %r. Response body: %s",
+                    response.status_code,
+                    self.username,
+                    response.text[:RESPONSE_BODY_LOG_LIMIT],
+                )
             response.raise_for_status()
 
         return response.text

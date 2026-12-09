@@ -71,9 +71,15 @@ def fetch_raw_xml(client: SpidertracksClient, start_time: datetime, no_retry: bo
         return asyncio.run(client.fetch_raw(start_time, retry=not no_retry))
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
-        if code in (401, 403):
-            _die(f"Authentication failed (HTTP {code}). Check username/password.")
         body = (exc.response.text or "")[:500]
+        if code == 401:
+            _die(f"Authentication failed (HTTP 401). Check username/password.\n{body}")
+        if code == 403:
+            _die(
+                "Access denied (HTTP 403). Spidertracks rejects bad credentials with 401, "
+                "so this login was likely accepted but is not allowed to read the AFF feed. "
+                f"Check the user's Private Consumer AFF Feed and organization membership.\n{body}"
+            )
         _die(f"Request failed (HTTP {code}).\n{body}")
     except httpx.HTTPError as exc:
         _die(f"Could not reach {client.base_url}: {exc}")
