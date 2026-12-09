@@ -1,3 +1,4 @@
+import base64
 import logging
 from datetime import datetime, timezone
 from typing import List
@@ -35,6 +36,7 @@ AFF_REQUEST_TEMPLATE = '''<?xml version="1.0" encoding="utf-8"?>
 # feed access denied, 400 bad request) fails the same way every time.
 RETRYABLE_CLIENT_STATUSES = {408, 429}
 RESPONSE_BODY_LOG_LIMIT = 1000
+REDACTED = "**********"
 
 
 def _is_permanent_failure(exc: Exception) -> bool:
@@ -89,11 +91,23 @@ class SpidertracksClient:
                     "Spidertracks responded HTTP %s for user %r. Response body: %s",
                     response.status_code,
                     self.username,
-                    response.text[:RESPONSE_BODY_LOG_LIMIT],
+                    self._redact_credentials(response.text)[:RESPONSE_BODY_LOG_LIMIT],
                 )
             response.raise_for_status()
 
         return response.text
+
+    def _redact_credentials(self, text: str) -> str:
+        """Mask the password, and the Basic auth token carrying it, in text
+        bound for the logs, in case the provider echoes the request back."""
+        if not self.password:
+            return text
+        basic_token = base64.b64encode(
+            f"{self.username}:{self.password}".encode("utf-8")
+        ).decode("ascii")
+        for secret in (basic_token, self.password):
+            text = text.replace(secret, REDACTED)
+        return text
 
     async def fetch_positions(self, start_time: datetime) -> List[dict]:
         return self.parse_response(await self.fetch_raw(start_time))

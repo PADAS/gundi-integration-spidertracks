@@ -1,3 +1,4 @@
+import base64
 import pytest
 import httpx
 from pathlib import Path
@@ -299,6 +300,24 @@ class TestFetchPositions:
         assert "Feed access denied" in caplog.text
         assert "testuser" in caplog.text
         assert "testpass" not in caplog.text
+
+    @pytest.mark.asyncio
+    async def test_credentials_echoed_in_an_error_body_are_redacted_from_the_log(
+        self, client, start_time, caplog
+    ):
+        basic_token = base64.b64encode(b"testuser:testpass").decode("ascii")
+        echoed = f"Rejected Authorization: Basic {basic_token} (password testpass)"
+        with patch("app.services.client.httpx.AsyncClient") as mock_client_cls:
+            mock_client_cls.return_value = self._client_returning(client, 403, echoed)
+
+            with caplog.at_level("WARNING", logger="app.services.client"):
+                with pytest.raises(httpx.HTTPStatusError):
+                    await client.fetch_positions(start_time)
+
+        assert "Rejected Authorization" in caplog.text
+        assert "testpass" not in caplog.text
+        assert basic_token not in caplog.text
+        assert "**********" in caplog.text
 
 
 class TestXmlRequestConstruction:
