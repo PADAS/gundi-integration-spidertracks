@@ -10,7 +10,7 @@ A Gundi v2 integration connector that pulls vehicle tracking data from the Ctrac
 
 ```bash
 # Install dependencies
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 
 # Run all tests
 pytest
@@ -22,7 +22,8 @@ pytest app/actions/tests/test_handlers.py
 pytest app/actions/tests/test_handlers.py::test_action_pull_observations_fetches_vehicle_trips_inline
 
 # Compile requirements after changing .in files
-pip-compile --output-file=requirements.txt requirements-base.in requirements-dev.in requirements.in
+pip-compile --output-file=requirements.txt requirements-base.in requirements.in
+pip-compile --output-file=requirements-dev.txt requirements-dev.in requirements-test.in
 
 # Local dev with Docker (Redis + Pub/Sub emulator included)
 cd local && docker compose up --build
