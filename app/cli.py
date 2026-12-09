@@ -71,7 +71,7 @@ def fetch_raw_xml(client: SpidertracksClient, start_time: datetime, no_retry: bo
         return asyncio.run(client.fetch_raw(start_time, retry=not no_retry))
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
-        body = (exc.response.text or "")[:500]
+        body = client.redact_credentials(exc.response.text or "")[:500]
         if code == 401:
             _die(f"Authentication failed (HTTP 401). Check username/password.\n{body}")
         if code == 403:

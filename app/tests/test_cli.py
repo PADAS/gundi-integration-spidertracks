@@ -156,6 +156,22 @@ def test_positions_access_denied_is_not_reported_as_bad_credentials():
     assert "Authentication failed" not in result.output
 
 
+@pytest.mark.parametrize("status_code", [401, 403, 500])
+def test_credentials_echoed_in_an_error_body_are_not_printed(status_code):
+    password = CREDS_ENV["SPIDERTRACKS_PASSWORD"]
+    request = httpx.Request("POST", DEFAULT_ENDPOINT_FOR_TEST)
+    response = httpx.Response(
+        status_code=status_code, text=f"Rejected password {password}", request=request
+    )
+    error = httpx.HTTPStatusError(str(status_code), request=request, response=response)
+    runner = CliRunner()
+    with _patch_fetch(side_effect=error):
+        result = runner.invoke(cli, ["positions"], env=CREDS_ENV)
+    assert result.exit_code == 1
+    assert "Rejected password **********" in result.output
+    assert password not in result.output
+
+
 def test_positions_prompts_for_password_when_missing():
     runner = CliRunner()
     with _patch_fetch(return_value=EMPTY_XML):

@@ -91,13 +91,13 @@ class SpidertracksClient:
                     "Spidertracks responded HTTP %s for user %r. Response body: %s",
                     response.status_code,
                     self.username,
-                    self._redact_credentials(response.text)[:RESPONSE_BODY_LOG_LIMIT],
+                    self.redact_credentials(response.text)[:RESPONSE_BODY_LOG_LIMIT],
                 )
             response.raise_for_status()
 
         return response.text
 
-    def _redact_credentials(self, text: str) -> str:
+    def redact_credentials(self, text: str) -> str:
         """Mask the password, and the Basic auth token carrying it, in text
         bound for the logs, in case the provider echoes the request back."""
         if not self.password:
