@@ -138,7 +138,7 @@ async def _do_pull_observations(
             "source": pos["esn"],
             "source_name": pos["registration"],
             "type": "tracking-device",
-            "subject_type": "aircraft",
+            "subject_type": action_config.subject_type,
             "recorded_at": pos["datetime"].isoformat(),
             "location": {
                 "lat": pos["latitude"],

@@ -345,3 +345,33 @@ class TestActionPullObservations:
             )
 
         assert not _pull_locks[integration_id].locked()
+
+
+@pytest.mark.parametrize("configured, expected", [(None, "aircraft"), ("", "aircraft"), ("  helicopter ", "helicopter")])
+def test_pull_config_subject_type_defaults_to_aircraft(configured, expected):
+    data = {} if configured is None else {"subject_type": configured}
+
+    assert PullObservationsConfig.parse_obj(data).subject_type == expected
+
+
+@pytest.mark.asyncio
+async def test_pull_observations_sends_the_configured_subject_type(
+    integration_with_auth, mock_state_manager, mock_spidertracks_client, mock_send_observations,
+):
+    with patch("app.actions.handlers.IntegrationStateManager", return_value=mock_state_manager), \
+         patch("app.actions.handlers.SpidertracksClient", return_value=mock_spidertracks_client), \
+         patch("app.actions.handlers.send_observations_to_gundi", mock_send_observations):
+
+        await action_pull_observations(
+            integration=integration_with_auth,
+            action_config=PullObservationsConfig(subject_type="helicopter"),
+        )
+
+    observations = mock_send_observations.call_args[1]["observations"]
+    assert [o["subject_type"] for o in observations] == ["helicopter", "helicopter"]
+
+
+def test_type_description_defaults_to_the_portal_text():
+    from app import settings
+
+    assert settings.INTEGRATION_TYPE_DESCRIPTION == "Aircraft positions from Fleet Manager (Spidertracks) during flight."

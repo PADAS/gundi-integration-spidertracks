@@ -15,6 +15,10 @@ class SpidertracksAuthConfig(AuthActionConfiguration, ExecutableActionMixin):
     )
 
 
+# The subject type Spidertracks positions have always carried.
+DEFAULT_SUBJECT_TYPE = "aircraft"
+
+
 class PullObservationsConfig(PullActionConfiguration):
     """Configuration for reading a Spidertracks feed."""
 
@@ -25,7 +29,21 @@ class PullObservationsConfig(PullActionConfiguration):
         title="Default lookback days",
         description="Days to look back on first fetch",
     )
+    subject_type: str = FieldWithUIOptions(
+        DEFAULT_SUBJECT_TYPE,
+        title="Subject type",
+        description=(
+            "The EarthRanger subject type given to aircraft seen for the first time, for example plane "
+            "or helicopter. Defaults to aircraft. Aircraft already in EarthRanger keep their type."
+        ),
+    )
 
     ui_global_options = GlobalUISchemaOptions(
-        order=["default_lookback_days",],
+        order=["default_lookback_days", "subject_type",],
     )
+
+    @pydantic.validator("subject_type", pre=True)
+    def _blank_subject_type_is_the_default(cls, value):
+        if isinstance(value, str):
+            value = value.strip()
+        return value or DEFAULT_SUBJECT_TYPE
